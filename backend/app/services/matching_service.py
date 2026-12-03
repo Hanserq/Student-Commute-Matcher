@@ -291,6 +291,7 @@ async def search_matches(
                 ),
                 estimated_saving_inr=evaluated.estimated_saving_inr,
                 explanation=evaluated.explanation,
+                created_at=parse_dt(trip["created_at"]) if trip.get("created_at") else None,
             )
         )
 

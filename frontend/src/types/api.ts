@@ -139,6 +139,7 @@ export interface MatchCardOut {
   pricing_breakdown?: PricingBreakdownOut | null;
   estimated_saving_inr: string | number;
   explanation: string;
+  created_at?: string;
 }
 
 export interface QuickImpactOut {
@@ -202,6 +203,7 @@ export interface TripTimelineItem {
   fare_inr?: string | number;
   pricing_breakdown?: PricingBreakdownOut | null;
   distance_traveled_km?: number;
+  created_at?: string;
   passengers: PassengerChip[];
 }
 

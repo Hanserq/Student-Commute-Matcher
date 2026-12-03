@@ -280,7 +280,7 @@ async def seed_demo_data(store: StoreProtocol) -> None:
             "estimated_saving_inr": "42.00",
             "estimated_co2_kg": 2.4,
             "status": "upcoming",
-            "created_at": now_iso,
+            "created_at": (now - timedelta(minutes=18)).isoformat(),
         },
         {
             "id": neha_trip_id,
@@ -305,7 +305,7 @@ async def seed_demo_data(store: StoreProtocol) -> None:
             "estimated_saving_inr": "38.00",
             "estimated_co2_kg": 2.2,
             "status": "upcoming",
-            "created_at": now_iso,
+            "created_at": (now - timedelta(minutes=42)).isoformat(),
         },
         {
             "id": arjun_trip_id,
@@ -330,7 +330,7 @@ async def seed_demo_data(store: StoreProtocol) -> None:
             "estimated_saving_inr": "35.00",
             "estimated_co2_kg": 2.1,
             "status": "upcoming",
-            "created_at": now_iso,
+            "created_at": (now - timedelta(hours=2)).isoformat(),
         },
         {
             "id": completed_trip_id,
@@ -405,7 +405,7 @@ async def seed_demo_data(store: StoreProtocol) -> None:
             "estimated_saving_inr": "42.00",
             "estimated_co2_kg": 2.4,
             "status": "upcoming",
-            "created_at": now_iso,
+            "created_at": (now - timedelta(minutes=25)).isoformat(),
         },
     ]
     for t in trips:

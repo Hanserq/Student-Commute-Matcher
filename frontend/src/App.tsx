@@ -45,6 +45,20 @@ import {
   type RideRequest,
 } from "./types/commute";
 
+function formatPublishedAgo(iso?: string): string {
+  if (!iso) return "recently";
+  const ts = new Date(iso).getTime();
+  if (Number.isNaN(ts)) return "recently";
+  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (diffSec < 60) return "just now";
+  const mins = Math.floor(diffSec / 60);
+  if (mins < 60) return `${mins} min ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs} ${hrs === 1 ? "hr" : "hrs"} ago`;
+  const days = Math.floor(hrs / 24);
+  return `${days} ${days === 1 ? "day" : "days"} ago`;
+}
+
 function Logo({ onClick }: { onClick?: () => void }) {
   return (
     <div
@@ -169,6 +183,7 @@ const PREVIEW_MATCHES: MatchCardOut[] = [
     fare_inr: 50,
     estimated_saving_inr: 42,
     explanation: "96% route overlap along the Palampur–RBU corridor.",
+    created_at: new Date(Date.now() - 18 * 60000).toISOString(),
   },
   {
     trip_id: "m-2",
@@ -197,6 +212,7 @@ const PREVIEW_MATCHES: MatchCardOut[] = [
     fare_inr: 45,
     estimated_saving_inr: 38,
     explanation: "Minimal 0.8 km detour with matching morning schedule.",
+    created_at: new Date(Date.now() - 42 * 60000).toISOString(),
   },
   {
     trip_id: "m-3",
@@ -225,6 +241,7 @@ const PREVIEW_MATCHES: MatchCardOut[] = [
     fare_inr: 40,
     estimated_saving_inr: 35,
     explanation: "3 open seats along the same highway corridor.",
+    created_at: new Date(Date.now() - 125 * 60000).toISOString(),
   },
 ];
 
@@ -288,6 +305,7 @@ const PREVIEW_TRIPS: TripsListResponse = {
       match_score: 94,
       estimated_saving_inr: 42,
       estimated_co2_kg: 2.4,
+      created_at: new Date(Date.now() - 20 * 60000).toISOString(),
       passengers: [
         { id: "p-1", full_name: "Aditya Sharma", initials: "AS", status: "confirmed" },
         { id: "p-2", full_name: "Rohan Kapoor", initials: "RK", status: "confirmed" },
@@ -315,6 +333,7 @@ const PREVIEW_TRIPS: TripsListResponse = {
       match_score: 92,
       estimated_saving_inr: 42,
       estimated_co2_kg: 2.4,
+      created_at: new Date(Date.now() - 20 * 60000).toISOString(),
       passengers: [
         { id: "p-1", full_name: "Aditya Sharma", initials: "AS", status: "confirmed" },
         { id: "p-2", full_name: "Neha Kapoor", initials: "NK", status: "confirmed" },
@@ -747,7 +766,8 @@ function Home({
                     <h3>{match.driver.full_name}</h3>
                     <p>
                       {depDateLabel} · {match.departure_label}{" "}
-                      <span>• {match.available_seats} seats left</span>
+                      <span>• {match.available_seats} seats left</span>{" "}
+                      <span>• Published {formatPublishedAgo(match.created_at)}</span>
                     </p>
                   </div>
                   <MatchRing value={match.match_score} small />
@@ -852,7 +872,10 @@ function MatchCard({
           <h3>{match.driver.full_name}</h3>
           <p>
             Verified {match.driver.campus_name.replace(" Campus", "")} Student{" "}
-            <span>• {match.driver.shared_trips_count} shared trips</span>
+            <span>• {match.driver.shared_trips_count} shared trips</span>{" "}
+            <span title={match.created_at ? new Date(match.created_at).toLocaleString() : ""}>
+              • Published {formatPublishedAgo(match.created_at)}
+            </span>
           </p>
         </div>
         <MatchRing value={match.match_score} small />
@@ -1196,34 +1219,59 @@ function Trips({
   trips,
   offeredRides,
   rideRequests,
+  backendConnected,
   openOffer,
   onManageRequests,
+  onStartTrip,
   onCancelTrip,
   onCancelBooking,
   onLogProgress,
   onCompleteTrip,
+  onRefreshTrips,
   onRateTrip,
 }: {
   trips: TripsListResponse | null;
   offeredRides: OfferedRide[];
   rideRequests: RideRequest[];
+  backendConnected: boolean;
   openOffer: () => void;
   onManageRequests: () => void;
+  onStartTrip: (tripId: string) => void;
   onCancelTrip: (tripId: string) => void;
   onCancelBooking: (tripId: string, requestId: string) => void;
   onLogProgress: (tripId: string, nextKm: number) => void;
   onCompleteTrip: (tripId: string) => void;
+  onRefreshTrips: () => Promise<void>;
   onRateTrip: (trip: TripTimelineItem) => void;
 }) {
-  const [tab, setTab] = useState<"upcoming" | "active" | "offered" | "completed" | "cancelled">(
-    "upcoming"
-  );
+  const [tab, setTab] = useState<
+    "upcoming" | "active" | "offered" | "completed" | "cancelled"
+  >("upcoming");
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+
+  useEffect(() => {
+    if (!backendConnected) return;
+    let mounted = true;
+    setRefreshing(true);
+    onRefreshTrips()
+      .catch(() => {})
+      .finally(() => {
+        if (mounted) setRefreshing(false);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [backendConnected, onRefreshTrips]);
 
   const upcomingList = trips?.upcoming ?? [];
   const activeList = trips?.active ?? [];
   const completedList = trips?.completed ?? [];
   const cancelledList = trips?.cancelled ?? [];
+
+  const liveDriverOffered = [...upcomingList, ...activeList].filter(
+    (t) => t.role === "driver"
+  );
   const visible =
     tab === "upcoming"
       ? upcomingList
@@ -1328,7 +1376,8 @@ function Trips({
                 <small>
                   ₹{priceInr} · {item.vehicle_type.toUpperCase()}
                   {item.has_ac ? " · AC" : ""} · {item.available_seats} seat
-                  {item.available_seats === 1 ? "" : "s"} left
+                  {item.available_seats === 1 ? "" : "s"} left · Published{" "}
+                  {formatPublishedAgo(item.created_at)}
                 </small>
               </p>
             </div>
@@ -1355,6 +1404,11 @@ function Trips({
 
           {item.role === "driver" && (item.status === "upcoming" || item.status === "active") ? (
             <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+              {item.status === "upcoming" && (
+                <Button variant="primary" onClick={() => onStartTrip(item.id)}>
+                  Start Ride
+                </Button>
+              )}
               <Button variant="text" onClick={onManageRequests}>
                 Requests
               </Button>
@@ -1374,9 +1428,34 @@ function Trips({
               </Button>
             </div>
           ) : isCompleted && item.role !== "driver" ? (
-            <Button variant="secondary" onClick={() => onRateTrip(item)}>
-              Rate Driver
-            </Button>
+            item.has_feedback ? (
+              <span className="verify-badge driver">Rated</span>
+            ) : (
+              <Button variant="secondary" onClick={() => onRateTrip(item)}>
+                Rate Driver
+              </Button>
+            )
+          ) : item.role === "passenger" &&
+            (item.status === "upcoming" || item.status === "active") &&
+            item.request_id ? (
+            <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
+              <Button
+                variant="secondary"
+                onClick={() => onCancelBooking(item.id, item.request_id!)}
+              >
+                Cancel Booking
+              </Button>
+              <button
+                type="button"
+                className="round-arrow"
+                aria-label="Trip details"
+                onClick={() =>
+                  setExpandedId((curr) => (curr === item.id ? null : item.id))
+                }
+              >
+                <Icon name="chevron" />
+              </button>
+            </div>
           ) : (
             <button
               type="button"
@@ -1523,9 +1602,21 @@ function Trips({
           <h1>Your commute timeline.</h1>
           <p>Every planned, offered, active and completed shared journey.</p>
         </div>
-        <Button icon="plus" onClick={openOffer}>
-          Plan a Trip
-        </Button>
+        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+          <Button
+            variant="secondary"
+            disabled={refreshing}
+            onClick={() => {
+              setRefreshing(true);
+              void onRefreshTrips().finally(() => setRefreshing(false));
+            }}
+          >
+            {refreshing ? "Refreshing..." : "Refresh"}
+          </Button>
+          <Button icon="plus" onClick={openOffer}>
+            Plan a Trip
+          </Button>
+        </div>
       </div>
       <div className="tabs">
         <button
@@ -1540,14 +1631,15 @@ function Trips({
           className={tab === "active" ? "active" : ""}
           onClick={() => setTab("active")}
         >
-          Active {activeList.length > 0 && <span>{activeList.length}</span>}
+          Active <span>{activeList.length}</span>
         </button>
         <button
           type="button"
           className={tab === "offered" ? "active" : ""}
           onClick={() => setTab("offered")}
         >
-          Offered Rides <span>{offeredRides.length}</span>
+          Offered Rides{" "}
+          <span>{backendConnected ? liveDriverOffered.length : offeredRides.length}</span>
         </button>
         <button
           type="button"
@@ -1561,12 +1653,27 @@ function Trips({
           className={tab === "cancelled" ? "active" : ""}
           onClick={() => setTab("cancelled")}
         >
-          Cancelled {cancelledList.length > 0 && <span>{cancelledList.length}</span>}
+          Cancelled <span>{cancelledList.length}</span>
         </button>
       </div>
 
       {tab === "offered" ? (
-        <section className="timeline">
+        backendConnected ? (
+          <section className="timeline">
+            {liveDriverOffered.length === 0 ? (
+              <div className="cx-empty-matches">
+                <p>
+                  You haven&apos;t offered any upcoming or active rides yet. Publish a ride to
+                  start receiving requests.
+                </p>
+                <Button onClick={openOffer}>Offer a Ride</Button>
+              </div>
+            ) : (
+              liveDriverOffered.map((item, idx) => renderTripRow(item, idx))
+            )}
+          </section>
+        ) : (
+          <section className="timeline">
           <div className="timeline-day">
             <span>HOSTED BY YOU</span>
             <i></i>
@@ -1647,6 +1754,7 @@ function Trips({
             );
           })}
         </section>
+        )
       ) : (
         <section className="timeline">
           {visible.length === 0 ? (
@@ -3165,8 +3273,67 @@ export default function App() {
     });
   };
 
+  const handleStartTrip = async (tripId: string) => {
+    if (!backendConnected) {
+      setTrips((prev) => {
+        if (!prev) return prev;
+        const target = prev.upcoming.find((t) => t.id === tripId);
+        if (!target) return prev;
+        return {
+          ...prev,
+          upcoming: prev.upcoming.filter((t) => t.id !== tripId),
+          active: [{ ...target, status: "active" }, ...prev.active],
+        };
+      });
+      notify("Trip started — now in Active tab");
+      return;
+    }
+    try {
+      await api.startTrip(tripId);
+      notify("Trip started — tracking active journey");
+      if (user) await hydrateWorkspace(user);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Could not start trip");
+    }
+  };
+
+  const handleRefreshTrips = useCallback(async () => {
+    if (!backendConnected || !user) return;
+    const [tripsRes, incRes] = await Promise.allSettled([
+      api.getMyTrips(true),
+      api.getIncomingRequests(true),
+    ]);
+    if (tripsRes.status === "fulfilled") {
+      setTrips(tripsRes.value);
+    } else {
+      notify(
+        tripsRes.reason instanceof Error
+          ? tripsRes.reason.message
+          : "Could not load your trips"
+      );
+    }
+    if (incRes.status === "fulfilled") {
+      const mapped = mapIncomingToUi(incRes.value, pausedRideIds);
+      setOfferedRides(mapped.rides);
+      setRideRequests(mapped.requests);
+    }
+  }, [backendConnected, pausedRideIds, user]);
+
   const handleCompleteTrip = async (tripId: string) => {
     if (!backendConnected) {
+      setTrips((prev) => {
+        if (!prev) return prev;
+        const target =
+          prev.upcoming.find((t) => t.id === tripId) ??
+          prev.active.find((t) => t.id === tripId);
+        if (!target) return prev;
+        return {
+          ...prev,
+          upcoming: prev.upcoming.filter((t) => t.id !== tripId),
+          active: prev.active.filter((t) => t.id !== tripId),
+          completed: [{ ...target, status: "completed" }, ...prev.completed],
+        };
+      });
       notify("Trip marked completed");
       return;
     }
@@ -3511,12 +3678,15 @@ export default function App() {
           trips={trips}
           offeredRides={offeredRides}
           rideRequests={rideRequests}
+          backendConnected={backendConnected}
           openOffer={handleOpenOffer}
           onManageRequests={() => navigateTo("requests")}
+          onStartTrip={(id) => void handleStartTrip(id)}
           onCancelTrip={(id) => void openTripCancelConfirm(id)}
           onCancelBooking={(tripId, reqId) => void openTripCancelConfirm(tripId, reqId)}
           onLogProgress={(tripId, nextKm) => void handleLogProgress(tripId, nextKm)}
           onCompleteTrip={(id) => void handleCompleteTrip(id)}
+          onRefreshTrips={handleRefreshTrips}
           onRateTrip={(trip) => setFeedbackTrip(trip)}
         />
       )}

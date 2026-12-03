@@ -73,7 +73,22 @@ async def test_publish_request_accept_and_rebalance_flow(client: AsyncClient) ->
         },
     )
     assert trip_resp.status_code == 201
+    assert trip_resp.json()["created_at"] is not None
     trip_id = trip_resp.json()["id"]
+
+    # Search matches includes created_at published timestamp
+    match_resp = await client.get(
+        "/api/v1/matches/search",
+        params={
+            "origin": "Palampur",
+            "destination": "RBU Campus",
+            "departure_at": departure,
+            "max_detour_km": 5.0,
+        },
+        headers=RIDER_HEADERS,
+    )
+    assert match_resp.status_code == 200
+    assert any(m["trip_id"] == trip_id and m["created_at"] is not None for m in match_resp.json())
 
     # 2. Rider requests seat
     req_resp = await client.post(
@@ -89,7 +104,12 @@ async def test_publish_request_accept_and_rebalance_flow(client: AsyncClient) ->
     assert acc_resp.status_code == 200
     assert acc_resp.json()["status"] == "confirmed"
 
-    # 4. Another rider cannot request a seat on the now-full trip
+    # Driver's My Trips shows upcoming trip with created_at
+    my_before = await client.get("/api/v1/trips/my", headers=DRIVER_HEADERS)
+    assert my_before.status_code == 200
+    assert any(t["id"] == trip_id and t["created_at"] is not None for t in my_before.json()["upcoming"])
+
+    # 4. Another rider cannot request a seat on the now-full upcoming trip
     full_resp = await client.post(
         "/api/v1/ride-requests",
         headers=ADITYA_HEADERS,
@@ -97,12 +117,21 @@ async def test_publish_request_accept_and_rebalance_flow(client: AsyncClient) ->
     )
     assert full_resp.status_code == 409
 
-    # 5. Driver cancels trip -> triggers rebalance event for rider
+    # Driver starts trip -> moves from upcoming to active in My Trips
+    start_resp = await client.post(f"/api/v1/trips/{trip_id}/start", headers=DRIVER_HEADERS)
+    assert start_resp.status_code == 200
+    my_active = await client.get("/api/v1/trips/my", headers=DRIVER_HEADERS)
+    assert any(t["id"] == trip_id for t in my_active.json()["active"])
+
+    # 5. Driver cancels trip -> triggers rebalance event and moves to cancelled in My Trips
     cancel_resp = await client.post(f"/api/v1/trips/{trip_id}/cancel", headers=DRIVER_HEADERS)
     assert cancel_resp.status_code == 200
     events = cancel_resp.json()
     assert len(events) == 1
     assert events[0]["status"] == "pending"
+
+    my_cancelled = await client.get("/api/v1/trips/my", headers=DRIVER_HEADERS)
+    assert any(t["id"] == trip_id for t in my_cancelled.json()["cancelled"])
 
 
 @pytest.mark.asyncio

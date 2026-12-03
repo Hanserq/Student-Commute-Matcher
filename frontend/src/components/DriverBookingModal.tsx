@@ -3,6 +3,20 @@ import { api } from "../api/client";
 import type { DriverProfileOut, MatchCardOut } from "../types/api";
 import { Button, Icon } from "./ui";
 
+function formatPublishedAgo(iso?: string): string {
+  if (!iso) return "recently";
+  const ts = new Date(iso).getTime();
+  if (Number.isNaN(ts)) return "recently";
+  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (diffSec < 60) return "just now";
+  const mins = Math.floor(diffSec / 60);
+  if (mins < 60) return `${mins} min ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs} ${hrs === 1 ? "hr" : "hrs"} ago`;
+  const days = Math.floor(hrs / 24);
+  return `${days} ${days === 1 ? "day" : "days"} ago`;
+}
+
 interface DriverBookingModalProps {
   match: MatchCardOut;
   pickupName: string;
@@ -212,7 +226,8 @@ export default function DriverBookingModal({
                     {pickupName} → {dropoffName}
                   </strong>
                   <small>
-                    Departs {match.departure_label} · +{match.detour_km.toFixed(1)} km detour
+                    Departs {match.departure_label} · +{match.detour_km.toFixed(1)} km detour ·
+                    Published {formatPublishedAgo(match.created_at)}
                   </small>
                 </div>
                 <div className="booking-seat-picker">

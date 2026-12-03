@@ -55,6 +55,7 @@ class MatchCardOut(BaseModel):
     pricing_breakdown: PricingBreakdownOut | None = None
     estimated_saving_inr: Decimal
     explanation: str
+    created_at: datetime | None = None
 
 
 class TripCreate(BaseModel):
@@ -153,6 +154,7 @@ class TripTimelineItem(BaseModel):
     match_score: int | None = None
     estimated_saving_inr: Decimal
     estimated_co2_kg: float
+    created_at: datetime | None = None
     passengers: list[PassengerChip] = Field(default_factory=list)
 
 

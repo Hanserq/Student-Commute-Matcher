@@ -569,26 +569,20 @@ def _trip_to_timeline_item(
             )
         ),
         estimated_co2_kg=float(trip.get("estimated_co2_kg", 2.4)),
+        created_at=parse_dt(trip["created_at"]) if trip.get("created_at") else None,
         passengers=passengers,
     )
 
 
 async def list_my_trips(store: StoreProtocol, user: dict[str, Any]) -> TripsListResponse:
-    """Fetch upcoming, active, completed, and cancelled trips using targeted indexed queries."""
-    driver_trips = await store.query_where(
-        "trips",
-        filters=[("driver_id", "==", user["id"])],
-        order_by="departure_at",
-        descending=True,
-        limit=30,
-    )
-    passenger_reqs = await store.query_where(
-        "ride_requests",
-        filters=[("passenger_id", "==", user["id"])],
-        order_by="created_at",
-        descending=True,
-        limit=30,
-    )
+    """Fetch upcoming, active, completed, and cancelled trips without composite-index failure."""
+    driver_trips = await store.query_eq("trips", "driver_id", user["id"])
+    driver_trips.sort(key=lambda t: parse_dt(t["departure_at"]), reverse=True)
+    driver_trips = driver_trips[:30]
+
+    passenger_reqs = await store.query_eq("ride_requests", "passenger_id", user["id"])
+    passenger_reqs.sort(key=lambda r: parse_dt(r["created_at"]), reverse=True)
+    passenger_reqs = passenger_reqs[:30]
 
     passenger_trip_ids = [
         r["trip_id"] for r in passenger_reqs if r.get("status") != "reassigned"
@@ -596,12 +590,10 @@ async def list_my_trips(store: StoreProtocol, user: dict[str, Any]) -> TripsList
     fetched_trips = await store.get_docs_batch("trips", passenger_trip_ids)
     trips_by_id = {**fetched_trips, **{t["id"]: t for t in driver_trips}}
 
-    # Fetch requests for driver's active/upcoming trips (for passenger chips)
+    # Fetch requests for driver's trips (for passenger chips and seat counts)
     reqs_by_trip: dict[str, list[dict[str, Any]]] = {}
-    active_driver_trip_ids = [
-        t["id"] for t in driver_trips if t.get("status") in ("upcoming", "active")
-    ]
-    for tid in active_driver_trip_ids[:10]:
+    driver_trip_ids = [t["id"] for t in driver_trips]
+    for tid in driver_trip_ids[:20]:
         reqs_by_trip[tid] = await store.query_eq("ride_requests", "trip_id", tid)
 
     # Batch-fetch user docs when embedded summaries are absent or lack contact/vehicle fields

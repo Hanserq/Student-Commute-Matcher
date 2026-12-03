@@ -59,6 +59,7 @@ async def publish_trip(
         status=trip["status"],
         estimated_saving_inr=Decimal(str(trip["estimated_saving_inr"])),
         estimated_co2_kg=float(trip["estimated_co2_kg"]),
+        created_at=parse_dt(trip["created_at"]) if trip.get("created_at") else None,
         passengers=[],
     )
 
