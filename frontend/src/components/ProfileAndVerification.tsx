@@ -4,9 +4,12 @@ import type { FeedbackOut, UserOut } from "../types/api";
 import { Button, Icon } from "./ui";
 import WalletPanel from "./WalletPanel";
 
+type ProfileSection = "personal" | "student" | "driver" | "wallet" | "reviews";
+
 interface ProfileAndVerificationProps {
   user: UserOut;
   backendConnected: boolean;
+  initialSection?: ProfileSection;
   onUpdateProfile: (payload: {
     full_name: string;
     email: string;
@@ -41,14 +44,17 @@ function resolveDocUrl(path?: string | null): string | null {
 export default function ProfileAndVerification({
   user,
   backendConnected,
+  initialSection = "personal",
   onUpdateProfile,
   onUserUpdated,
   onNotify,
   onSignOut,
 }: ProfileAndVerificationProps) {
-  const [section, setSection] = useState<
-    "personal" | "student" | "driver" | "wallet" | "reviews"
-  >("personal");
+  const [section, setSection] = useState<ProfileSection>(initialSection);
+
+  useEffect(() => {
+    setSection(initialSection);
+  }, [initialSection]);
 
   // Personal info state
   const [fullName, setFullName] = useState(user.full_name);

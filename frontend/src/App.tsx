@@ -423,10 +423,21 @@ function mapIncomingToUi(
   return { rides, requests };
 }
 
+type ProfileSection = "personal" | "student" | "driver" | "wallet" | "reviews";
+
+const mobileBottomNavItems = [
+  { id: "home", label: "Home", icon: "home" as IconName },
+  { id: "find", label: "Ride", icon: "car" as IconName },
+  { id: "trips", label: "My Rides", icon: "calendar" as IconName },
+  { id: "requests", label: "Request a Ride", icon: "inbox" as IconName },
+];
+
 function Header({
   active,
   setActive,
+  onOpenProfileSection,
   showRebalance,
+  onSignOut,
   user,
   isAdmin,
   hasUnread,
@@ -434,12 +445,15 @@ function Header({
 }: {
   active: string;
   setActive: (id: string) => void;
+  onOpenProfileSection: (sec: ProfileSection) => void;
   showRebalance: () => void;
+  onSignOut: () => void;
   user: UserOut;
   isAdmin: boolean;
   hasUnread: boolean;
   pendingCount: number;
 }) {
+  const [menuOpen, setMenuOpen] = useState(false);
   const firstName = user.full_name.split(" ")[0] || user.full_name;
   const visibleNavItems = isAdmin
     ? [
@@ -447,10 +461,41 @@ function Header({
         { id: "admin", label: "Admin", short: "Admin", icon: "shield" as IconName },
       ]
     : navItems;
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenuOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [menuOpen]);
+
+  const handleDrawerNav = (id: string) => {
+    setMenuOpen(false);
+    setActive(id);
+  };
+
+  const handleDrawerProfile = (sec: ProfileSection) => {
+    setMenuOpen(false);
+    onOpenProfileSection(sec);
+  };
+
   return (
     <>
       <header className="topbar">
-        <Logo onClick={() => setActive("home")} />
+        <div className="topbar-left">
+          <button
+            type="button"
+            className="icon-btn mobile-menu-btn"
+            aria-label="Open settings menu"
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen(true)}
+          >
+            <Icon name="menu" size={20} />
+          </button>
+          <Logo onClick={() => setActive("home")} />
+        </div>
         <nav className="desktop-nav" aria-label="Primary navigation">
           {visibleNavItems.map((item) => (
             <button
@@ -479,46 +524,203 @@ function Header({
           </button>
           <button
             type="button"
-            className="profile-btn"
-            aria-label="Profile"
-            onClick={() => setActive("profile")}
+            className={`profile-btn ${active === "profile" ? "active" : ""}`}
+            aria-label="Account"
+            onClick={() => onOpenProfileSection("personal")}
           >
-            <span>{user.initials}</span>
-            <div>
+            <span className="profile-avatar-circle">{user.initials}</span>
+            <div className="profile-btn-meta">
               <b>{firstName}</b>
               <small>{user.campus_name.replace(" Campus", "")} Student</small>
             </div>
+            <span className="profile-mobile-label">Account</span>
             <Icon name="chevron" size={15} />
           </button>
         </div>
       </header>
-      <nav className="mobile-nav" aria-label="Mobile navigation">
-        {visibleNavItems
-          .filter((i) => i.id !== "offer")
-          .map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className={active === item.id ? "active" : ""}
-              onClick={() => setActive(item.id)}
-            >
-              <span className="mobile-nav-icon">
-                <Icon name={item.icon} />
-                {item.id === "requests" && pendingCount > 0 && (
-                  <b className="mobile-nav-badge">{pendingCount}</b>
-                )}
-              </span>
-              <span>{item.short || item.label}</span>
-            </button>
-          ))}
-        <button
-          type="button"
-          className={active === "profile" ? "active" : ""}
-          onClick={() => setActive("profile")}
+
+      {menuOpen && (
+        <div
+          className="mobile-drawer-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label="More settings and navigation"
+          onMouseDown={() => setMenuOpen(false)}
         >
-          <Icon name="user" />
-          <span>Profile</span>
-        </button>
+          <aside
+            className="mobile-drawer"
+            onMouseDown={(e) => e.stopPropagation()}
+          >
+            <div className="mobile-drawer-head">
+              <Logo onClick={() => handleDrawerNav("home")} />
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label="Close menu"
+                onClick={() => setMenuOpen(false)}
+              >
+                <Icon name="close" size={18} />
+              </button>
+            </div>
+
+            <button
+              type="button"
+              className="mobile-drawer-user"
+              onClick={() => handleDrawerProfile("personal")}
+            >
+              <span className="mobile-drawer-avatar">{user.initials}</span>
+              <div className="mobile-drawer-user-info">
+                <strong>{user.full_name}</strong>
+                <small>{user.email || user.campus_name}</small>
+              </div>
+              <Icon name="chevron" size={16} />
+            </button>
+
+            <div className="mobile-drawer-body">
+              <p className="mobile-drawer-label">NAVIGATION</p>
+              <div className="mobile-drawer-list">
+                <button
+                  type="button"
+                  className={active === "home" ? "active" : ""}
+                  onClick={() => handleDrawerNav("home")}
+                >
+                  <Icon name="home" size={18} />
+                  <span>Home</span>
+                </button>
+                <button
+                  type="button"
+                  className={active === "find" ? "active" : ""}
+                  onClick={() => handleDrawerNav("find")}
+                >
+                  <Icon name="car" size={18} />
+                  <span>Ride (Find a Ride)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDrawerNav("offer")}
+                >
+                  <Icon name="plus" size={18} />
+                  <span>Offer a Ride</span>
+                </button>
+                <button
+                  type="button"
+                  className={active === "trips" ? "active" : ""}
+                  onClick={() => handleDrawerNav("trips")}
+                >
+                  <Icon name="calendar" size={18} />
+                  <span>My Rides</span>
+                </button>
+                <button
+                  type="button"
+                  className={active === "requests" ? "active" : ""}
+                  onClick={() => handleDrawerNav("requests")}
+                >
+                  <Icon name="inbox" size={18} />
+                  <span>Request a Ride</span>
+                  {pendingCount > 0 && (
+                    <b className="mobile-drawer-badge">{pendingCount}</b>
+                  )}
+                </button>
+                {isAdmin && (
+                  <button
+                    type="button"
+                    className={active === "admin" ? "active" : ""}
+                    onClick={() => handleDrawerNav("admin")}
+                  >
+                    <Icon name="shield" size={18} />
+                    <span>Admin Console</span>
+                  </button>
+                )}
+              </div>
+
+              <p className="mobile-drawer-label">ACCOUNT &amp; MORE SETTINGS</p>
+              <div className="mobile-drawer-list">
+                <button
+                  type="button"
+                  onClick={() => handleDrawerProfile("personal")}
+                >
+                  <Icon name="user" size={18} />
+                  <span>Account &amp; Profile Details</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDrawerProfile("student")}
+                >
+                  <Icon name="shield" size={18} />
+                  <span>Student ID Verification</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDrawerProfile("driver")}
+                >
+                  <Icon name="settings" size={18} />
+                  <span>Driver &amp; Vehicle Settings</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDrawerProfile("wallet")}
+                >
+                  <Icon name="wallet" size={18} />
+                  <span>Security Wallet</span>
+                  <span className="mobile-drawer-pill">
+                    ₹{Number(user.wallet_balance_inr ?? 0).toFixed(0)}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDrawerProfile("reviews")}
+                >
+                  <Icon name="spark" size={18} />
+                  <span>Ratings &amp; Feedback</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    showRebalance();
+                  }}
+                >
+                  <Icon name="bell" size={18} />
+                  <span>Disruption Rebalance Alerts</span>
+                  {hasUnread && <span className="mobile-drawer-dot" />}
+                </button>
+              </div>
+            </div>
+
+            <div className="mobile-drawer-footer">
+              <button
+                type="button"
+                className="mobile-drawer-signout"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onSignOut();
+                }}
+              >
+                <Icon name="logout" size={18} />
+                <span>Sign Out</span>
+              </button>
+            </div>
+          </aside>
+        </div>
+      )}
+
+      <nav className="mobile-nav" aria-label="Mobile navigation">
+        {mobileBottomNavItems.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            className={active === item.id ? "active" : ""}
+            onClick={() => setActive(item.id)}
+          >
+            <span className="mobile-nav-icon">
+              <Icon name={item.icon} size={20} />
+              {item.id === "requests" && pendingCount > 0 && (
+                <b className="mobile-nav-badge">{pendingCount}</b>
+              )}
+            </span>
+            <span>{item.label}</span>
+          </button>
+        ))}
       </nav>
     </>
   );
@@ -1101,12 +1303,11 @@ function FindRide({
                     : "highest savings"}
               </p>
             </div>
-            <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+            <div className="results-actions">
               <button
                 type="button"
-                className="filter-btn"
+                className={`filter-btn ${showAllRides ? "active" : ""}`}
                 onClick={() => setShowAllRides(!showAllRides)}
-                style={showAllRides ? { background: "var(--accent)", color: "#fff" } : undefined}
               >
                 {showAllRides ? "Showing All Rides" : "Show All Rides"}
               </button>
@@ -1403,7 +1604,7 @@ function Trips({
           </div>
 
           {item.role === "driver" && (item.status === "upcoming" || item.status === "active") ? (
-            <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+            <div className="trip-actions">
               {item.status === "upcoming" && (
                 <Button variant="primary" onClick={() => onStartTrip(item.id)}>
                   Start Ride
@@ -1428,17 +1629,19 @@ function Trips({
               </Button>
             </div>
           ) : isCompleted && item.role !== "driver" ? (
-            item.has_feedback ? (
-              <span className="verify-badge driver">Rated</span>
-            ) : (
-              <Button variant="secondary" onClick={() => onRateTrip(item)}>
-                Rate Driver
-              </Button>
-            )
+            <div className="trip-actions">
+              {item.has_feedback ? (
+                <span className="verify-badge driver">Rated</span>
+              ) : (
+                <Button variant="secondary" onClick={() => onRateTrip(item)}>
+                  Rate Driver
+                </Button>
+              )}
+            </div>
           ) : item.role === "passenger" &&
             (item.status === "upcoming" || item.status === "active") &&
             item.request_id ? (
-            <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
+            <div className="trip-actions">
               <Button
                 variant="secondary"
                 onClick={() => onCancelBooking(item.id, item.request_id!)}
@@ -1457,16 +1660,18 @@ function Trips({
               </button>
             </div>
           ) : (
-            <button
-              type="button"
-              className="round-arrow"
-              aria-label="Trip details"
-              onClick={() =>
-                setExpandedId((curr) => (curr === item.id ? null : item.id))
-              }
-            >
-              <Icon name="chevron" />
-            </button>
+            <div className="trip-actions">
+              <button
+                type="button"
+                className="round-arrow"
+                aria-label="Trip details"
+                onClick={() =>
+                  setExpandedId((curr) => (curr === item.id ? null : item.id))
+                }
+              >
+                <Icon name="chevron" />
+              </button>
+            </div>
           )}
         </article>
 
@@ -2685,6 +2890,7 @@ export default function App() {
     Boolean(getStoredToken())
   );
   const [active, setActive] = useState(() => (isAdminPath() ? "admin" : "home"));
+  const [profileSection, setProfileSection] = useState<ProfileSection>("personal");
   const [offerOpen, setOfferOpen] = useState(false);
   const [verifyPopupOpen, setVerifyPopupOpen] = useState(false);
   const [bookingMatch, setBookingMatch] = useState<MatchCardOut | null>(null);
@@ -3605,7 +3811,12 @@ export default function App() {
       <Header
         active={active}
         setActive={navigate}
+        onOpenProfileSection={(sec) => {
+          setProfileSection(sec);
+          navigateTo("profile");
+        }}
         showRebalance={() => setRebalanceOpen(true)}
+        onSignOut={() => void handleSignOut()}
         user={user}
         isAdmin={isAdmin}
         hasUnread={hasUnread}
@@ -3707,6 +3918,7 @@ export default function App() {
         <ProfileAndVerification
           user={user}
           backendConnected={backendConnected}
+          initialSection={profileSection}
           onUpdateProfile={handleUpdateProfile}
           onUserUpdated={setUser}
           onNotify={notify}
@@ -3718,7 +3930,10 @@ export default function App() {
           close={() => setOfferOpen(false)}
           user={user}
           backendConnected={backendConnected}
-          onGoVerify={() => navigateTo("profile")}
+          onGoVerify={() => {
+            setProfileSection("wallet");
+            navigateTo("profile");
+          }}
           pickup={pickup}
           dropoff={dropoff}
           onChangePickup={setPickup}

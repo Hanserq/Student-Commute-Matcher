@@ -141,18 +141,37 @@ function MapClickHandler({
 function FitRouteBounds({
   pickup,
   dropoff,
+  interactive,
+  showFloatingMatch,
 }: {
   pickup: MapLocation;
   dropoff: MapLocation;
+  interactive: boolean;
+  showFloatingMatch: boolean;
 }) {
   const map = useMap();
+
+  useEffect(() => {
+    const container = map.getContainer();
+    const ro = new ResizeObserver(() => {
+      map.invalidateSize({ animate: false });
+    });
+    ro.observe(container);
+    return () => ro.disconnect();
+  }, [map]);
+
   useEffect(() => {
     const bounds = L.latLngBounds(
       [pickup.lat, pickup.lng],
       [dropoff.lat, dropoff.lng]
     );
-    map.fitBounds(bounds, { padding: [54, 54], maxZoom: 15, animate: true });
-  }, [map, pickup.lat, pickup.lng, dropoff.lat, dropoff.lng]);
+    map.fitBounds(bounds, {
+      paddingTopLeft: interactive ? [28, 58] : [28, 28],
+      paddingBottomRight: showFloatingMatch ? [28, 92] : interactive ? [28, 46] : [28, 28],
+      maxZoom: 15,
+      animate: true,
+    });
+  }, [map, pickup.lat, pickup.lng, dropoff.lat, dropoff.lng, interactive, showFloatingMatch]);
   return null;
 }
 
@@ -227,7 +246,7 @@ export default function CampusMap({
   };
 
   return (
-    <div className={`cx-map-wrap ${compact ? "compact" : ""}`}>
+    <div className={`cx-map-wrap ${compact ? "compact" : ""} ${interactive ? "interactive" : ""}`}>
       {interactive && (
         <div className="cx-map-toolbar" role="group" aria-label="Map location selector">
           <div className="cx-mode-pills">
@@ -274,7 +293,12 @@ export default function CampusMap({
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
 
-        <FitRouteBounds pickup={pickup} dropoff={dropoff} />
+        <FitRouteBounds
+          pickup={pickup}
+          dropoff={dropoff}
+          interactive={interactive}
+          showFloatingMatch={showFloatingMatch}
+        />
 
         <MapClickHandler
           interactive={interactive}
