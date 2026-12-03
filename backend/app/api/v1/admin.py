@@ -72,10 +72,9 @@ async def admin_overview(
     """Return real-time platform statistics and recent activity from the database."""
     users = await store.list_all("users")
     trips = await store.list_all("trips")
-    bookings = await store.list_all("ride_feedbacks")  # just ensuring collection access
+    feedbacks = await store.list_all("feedback")
     ride_requests = await store.list_all("ride_requests")
     wallet_txs = await store.list_all("wallet_transactions")
-    feedbacks = bookings
 
     users_by_id = {u["id"]: u for u in users}
     trips_by_id = {t["id"]: t for t in trips}
@@ -141,7 +140,7 @@ async def admin_overview(
                     if trip
                     else f"{r.get('pickup_name', '')} → {r.get('dropoff_name', '')}"
                 ),
-                timestamp=parse_dt(r["created_at"]),
+                timestamp=parse_dt(r.get("created_at") or utc_now_iso()),
             )
         )
     for f in feedbacks:
@@ -152,7 +151,7 @@ async def admin_overview(
                 kind="feedback",
                 title=f"Review ({f.get('rating', 5)}/5) for {drv['full_name'] if drv else 'Driver'}",
                 subtitle=f.get("report_reason") or f.get("comment") or "Passenger rating submitted",
-                timestamp=parse_dt(f["created_at"]),
+                timestamp=parse_dt(f.get("created_at") or utc_now_iso()),
             )
         )
     activities.sort(key=lambda a: a.timestamp, reverse=True)
@@ -236,7 +235,7 @@ async def admin_list_users(
     elif sort_by == "rating":
         users.sort(key=lambda u: float(u.get("rating_avg", 0.0)), reverse=True)
     else:
-        users.sort(key=lambda u: parse_dt(u["created_at"]), reverse=True)
+        users.sort(key=lambda u: parse_dt(u.get("created_at") or utc_now_iso()), reverse=True)
     return [apply_effective_role(u) for u in users[:limit]]
 
 
@@ -302,6 +301,8 @@ async def admin_verify_driver(
         "driver_verification_status": payload.decision,
         "driver_rejection_reason": rejection_reason,
     }
+    if payload.decision == "verified":
+        updates["is_verified"] = True
     updated = await store.update_doc("users", user_id, updates)
 
     if payload.decision == "verified":
@@ -598,7 +599,7 @@ async def admin_list_all_feedback(
     store: StoreProtocol = Depends(get_store),
 ) -> list[AdminFeedbackItemOut]:
     """List all passenger feedback, ratings, and complaints across the platform."""
-    feedbacks = await store.list_all("ride_feedbacks")
+    feedbacks = await store.list_all("feedback")
     users_by_id = {u["id"]: u for u in await store.list_all("users")}
 
     if only_negative:

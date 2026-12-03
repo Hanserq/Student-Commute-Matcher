@@ -1,5 +1,18 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { PRESET_STOPS, type MapLocation } from "./CampusMap";
+
+const REGIONAL_STOPS: MapLocation[] = [
+  { name: "Chandigarh", subtitle: "Chandigarh Tricity", lat: 30.7333, lng: 76.7794 },
+  { name: "Mohali", subtitle: "SAS Nagar, Punjab", lat: 30.7046, lng: 76.7179 },
+  { name: "Kharar", subtitle: "Chandigarh Highway", lat: 30.7463, lng: 76.6469 },
+  { name: "Kangra", subtitle: "Kangra Valley, HP", lat: 32.0998, lng: 76.2691 },
+  { name: "Dharamshala", subtitle: "Kangra District, HP", lat: 32.219, lng: 76.3234 },
+  { name: "Hamirpur", subtitle: "Himachal Pradesh", lat: 31.6862, lng: 76.5213 },
+  { name: "Una", subtitle: "Una, HP", lat: 31.4685, lng: 76.2708 },
+  { name: "Mandi", subtitle: "Mandi, HP", lat: 31.7087, lng: 76.932 },
+];
+
+const ALL_KNOWN_STOPS: MapLocation[] = [...PRESET_STOPS, ...REGIONAL_STOPS];
 
 interface NominatimResult {
   place_id: number;
@@ -33,16 +46,56 @@ export default function LocationSearchInput({
     setQuery(value.name);
   }, [value.name]);
 
+  const normalizedQuery = query.trim().toLowerCase();
+  const presetMatches = ALL_KNOWN_STOPS.filter(
+    (s) =>
+      !normalizedQuery ||
+      normalizedQuery === value.name.toLowerCase() ||
+      s.name.toLowerCase().includes(normalizedQuery) ||
+      s.subtitle.toLowerCase().includes(normalizedQuery)
+  );
+
+  const commitTypedOrBestMatch = useCallback(
+    (rawText: string) => {
+      const trimmed = rawText.trim();
+      if (!trimmed || trimmed === value.name) {
+        setQuery(value.name);
+        return;
+      }
+      const lower = trimmed.toLowerCase();
+      const exactKnown = ALL_KNOWN_STOPS.find((s) => s.name.toLowerCase() === lower);
+      if (exactKnown) {
+        onChange(exactKnown);
+        setQuery(exactKnown.name);
+        return;
+      }
+      const firstMatch = remoteResults[0] || presetMatches[0];
+      if (firstMatch && firstMatch.name.toLowerCase().includes(lower)) {
+        onChange(firstMatch);
+        setQuery(firstMatch.name);
+        return;
+      }
+      onChange({
+        name: trimmed,
+        subtitle: "Custom location",
+        lat: value.lat,
+        lng: value.lng,
+      });
+      setQuery(trimmed);
+    },
+    [onChange, presetMatches, remoteResults, value.lat, value.lng, value.name]
+  );
+
   useEffect(() => {
     const handleOutside = (e: MouseEvent) => {
       if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
         setOpen(false);
-        setQuery(value.name);
+        commitTypedOrBestMatch(query);
       }
     };
     document.addEventListener("mousedown", handleOutside);
     return () => document.removeEventListener("mousedown", handleOutside);
-  }, [value.name]);
+  }, [commitTypedOrBestMatch, query]);
 
   useEffect(() => {
     if (!open) return;
@@ -89,15 +142,6 @@ export default function LocationSearchInput({
     };
   }, [query, open, value.name]);
 
-  const normalizedQuery = query.trim().toLowerCase();
-  const presetMatches = PRESET_STOPS.filter(
-    (s) =>
-      !normalizedQuery ||
-      normalizedQuery === value.name.toLowerCase() ||
-      s.name.toLowerCase().includes(normalizedQuery) ||
-      s.subtitle.toLowerCase().includes(normalizedQuery)
-  );
-
   const handleSelect = (loc: MapLocation) => {
     onChange(loc);
     setQuery(loc.name);
@@ -126,8 +170,8 @@ export default function LocationSearchInput({
             setQuery(value.name);
           } else if (e.key === "Enter") {
             e.preventDefault();
-            const first = remoteResults[0] || presetMatches[0];
-            if (first) handleSelect(first);
+            setOpen(false);
+            commitTypedOrBestMatch(query);
           }
         }}
       />

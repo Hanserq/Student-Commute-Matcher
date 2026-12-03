@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { API_ORIGIN, api } from "../api/client";
 import type {
   AdminBookingOut,
@@ -100,10 +100,18 @@ export default function AdminDashboard({
   const [busyKey, setBusyKey] = useState<string | null>(null);
 
   const PAGE_SIZE = 6;
+  const onNotifyRef = useRef(onNotify);
+  const currentUserRef = useRef(currentUser);
+  useEffect(() => {
+    onNotifyRef.current = onNotify;
+  }, [onNotify]);
+  useEffect(() => {
+    currentUserRef.current = currentUser;
+  }, [currentUser]);
 
   const loadSectionData = useCallback(async () => {
     if (!backendConnected) {
-      setUsers([currentUser]);
+      setUsers([currentUserRef.current]);
       return;
     }
     setLoading(true);
@@ -114,15 +122,12 @@ export default function AdminDashboard({
       } else if (section === "users") {
         const list = await api.adminListUsers(userFilter, userSearch, userSort);
         setUsers(list);
-        setUserPage(1);
       } else if (section === "rides") {
         const list = await api.adminListTrips(tripStatusFilter, tripSearch);
         setTrips(list);
-        setTripPage(1);
       } else if (section === "bookings") {
         const list = await api.adminListBookings(bookingStatusFilter, bookingSearch);
         setBookings(list);
-        setBookingPage(1);
       } else if (section === "feedback") {
         const list = await api.adminListAllFeedback(onlyNegative);
         setAllFeedbacks(list);
@@ -131,13 +136,12 @@ export default function AdminDashboard({
         setWalletOverview(w);
       }
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : "Could not load admin data");
+      onNotifyRef.current(err instanceof Error ? err.message : "Could not load admin data");
     } finally {
       setLoading(false);
     }
   }, [
     backendConnected,
-    currentUser,
     section,
     userFilter,
     userSearch,
@@ -147,8 +151,19 @@ export default function AdminDashboard({
     bookingStatusFilter,
     bookingSearch,
     onlyNegative,
-    onNotify,
   ]);
+
+  useEffect(() => {
+    setUserPage(1);
+  }, [userFilter, userSearch, userSort]);
+
+  useEffect(() => {
+    setTripPage(1);
+  }, [tripStatusFilter, tripSearch]);
+
+  useEffect(() => {
+    setBookingPage(1);
+  }, [bookingStatusFilter, bookingSearch]);
 
   useEffect(() => {
     void loadSectionData();
@@ -176,12 +191,27 @@ export default function AdminDashboard({
           const updated = await api.adminVerifyStudent(userId, decision, reason);
           setUsers((prev) => prev.map((u) => (u.id === userId ? updated : u)));
           if (updated.id === currentUser.id) onUserUpdated(updated);
-        } else if (userId === currentUser.id) {
-          onUserUpdated({
-            ...currentUser,
-            student_verification_status: decision,
-            student_rejection_reason: decision === "rejected" ? reason || "Rejected by admin" : null,
-          });
+          void api.adminOverview().then(setOverview).catch(() => {});
+        } else {
+          setUsers((prev) =>
+            prev.map((u) =>
+              u.id === userId
+                ? {
+                    ...u,
+                    student_verification_status: decision,
+                    student_rejection_reason:
+                      decision === "rejected" ? reason || "Rejected by admin" : null,
+                  }
+                : u
+            )
+          );
+          if (userId === currentUser.id) {
+            onUserUpdated({
+              ...currentUser,
+              student_verification_status: decision,
+              student_rejection_reason: decision === "rejected" ? reason || "Rejected by admin" : null,
+            });
+          }
         }
         onNotify(`Student verification marked ${decision}`);
       } catch (err) {
@@ -214,12 +244,27 @@ export default function AdminDashboard({
           const updated = await api.adminVerifyDriver(userId, decision, reason);
           setUsers((prev) => prev.map((u) => (u.id === userId ? updated : u)));
           if (updated.id === currentUser.id) onUserUpdated(updated);
-        } else if (userId === currentUser.id) {
-          onUserUpdated({
-            ...currentUser,
-            driver_verification_status: decision,
-            driver_rejection_reason: decision === "rejected" ? reason || "Rejected by admin" : null,
-          });
+          void api.adminOverview().then(setOverview).catch(() => {});
+        } else {
+          setUsers((prev) =>
+            prev.map((u) =>
+              u.id === userId
+                ? {
+                    ...u,
+                    driver_verification_status: decision,
+                    driver_rejection_reason:
+                      decision === "rejected" ? reason || "Rejected by admin" : null,
+                  }
+                : u
+            )
+          );
+          if (userId === currentUser.id) {
+            onUserUpdated({
+              ...currentUser,
+              driver_verification_status: decision,
+              driver_rejection_reason: decision === "rejected" ? reason || "Rejected by admin" : null,
+            });
+          }
         }
         onNotify(`Driver verification marked ${decision}`);
       } catch (err) {
@@ -603,6 +648,9 @@ export default function AdminDashboard({
                               >
                                 {u.profession.replace("_", " ")}
                               </span>
+                              {u.student_verification_status === "verified" && (
+                                <span className="verify-badge student">Verified Student</span>
+                              )}
                               {u.driver_verification_status === "verified" && (
                                 <span className="verify-badge driver">Verified Driver</span>
                               )}
@@ -668,14 +716,23 @@ export default function AdminDashboard({
                               <div className="admin-btn-pair">
                                 <Button
                                   variant="secondary"
+                                  disabled={busyKey === `stu-${u.id}`}
                                   onClick={() => void handleVerifyStudent(u.id, "rejected")}
                                 >
                                   Reject
                                 </Button>
                                 <Button
+                                  disabled={
+                                    busyKey === `stu-${u.id}` ||
+                                    u.student_verification_status === "verified"
+                                  }
                                   onClick={() => void handleVerifyStudent(u.id, "verified")}
                                 >
-                                  Verify Student
+                                  {busyKey === `stu-${u.id}`
+                                    ? "Verifying..."
+                                    : u.student_verification_status === "verified"
+                                      ? "Verified ✓"
+                                      : "Verify Student"}
                                 </Button>
                               </div>
                             </div>
@@ -741,14 +798,23 @@ export default function AdminDashboard({
                               <div className="admin-btn-pair">
                                 <Button
                                   variant="secondary"
+                                  disabled={busyKey === `drv-${u.id}`}
                                   onClick={() => void handleVerifyDriver(u.id, "rejected")}
                                 >
                                   Reject
                                 </Button>
                                 <Button
+                                  disabled={
+                                    busyKey === `drv-${u.id}` ||
+                                    u.driver_verification_status === "verified"
+                                  }
                                   onClick={() => void handleVerifyDriver(u.id, "verified")}
                                 >
-                                  Verify Driver
+                                  {busyKey === `drv-${u.id}`
+                                    ? "Verifying..."
+                                    : u.driver_verification_status === "verified"
+                                      ? "Verified ✓"
+                                      : "Verify Driver"}
                                 </Button>
                               </div>
                             </div>

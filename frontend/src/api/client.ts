@@ -285,30 +285,39 @@ export const api = {
       body: JSON.stringify({ amount_inr, reason }),
     }),
 
-  adminVerifyStudent: (userId: string, decision: "verified" | "rejected", reason?: string) =>
-    apiFetch<UserOut>(`/admin/users/${userId}/verify-student`, {
+  adminVerifyStudent: async (userId: string, decision: "verified" | "rejected", reason?: string) => {
+    const res = await apiFetch<UserOut>(`/admin/users/${userId}/verify-student`, {
       method: "POST",
       body: JSON.stringify({ decision, reason }),
-    }),
+    });
+    invalidateCacheTags(["me", `driver:${userId}`, "matches", "trips"]);
+    return res;
+  },
 
-  adminVerifyDriver: (userId: string, decision: "verified" | "rejected", reason?: string) =>
-    apiFetch<UserOut>(`/admin/users/${userId}/verify-driver`, {
+  adminVerifyDriver: async (userId: string, decision: "verified" | "rejected", reason?: string) => {
+    const res = await apiFetch<UserOut>(`/admin/users/${userId}/verify-driver`, {
       method: "POST",
       body: JSON.stringify({ decision, reason }),
-    }),
+    });
+    invalidateCacheTags(["me", `driver:${userId}`, "matches", "trips"]);
+    return res;
+  },
 
   adminGetUserFeedback: (userId: string) =>
     apiFetch<FeedbackOut[]>(`/admin/users/${userId}/feedback`),
 
-  adminModerateDriver: (
+  adminModerateDriver: async (
     userId: string,
     action: "suspend" | "ban" | "reinstate",
     reason?: string
-  ) =>
-    apiFetch<UserOut>(`/admin/users/${userId}/moderation`, {
+  ) => {
+    const res = await apiFetch<UserOut>(`/admin/users/${userId}/moderation`, {
       method: "POST",
       body: JSON.stringify({ action, reason }),
-    }),
+    });
+    invalidateCacheTags(["me", `driver:${userId}`, "matches", "trips"]);
+    return res;
+  },
 
   getHomeDashboard: (force = true) =>
     swrFetch<HomeDashboardOut>(
@@ -328,6 +337,7 @@ export const api = {
       departureAt?: string;
       maxDetourKm?: number;
       acOnly?: boolean;
+      showAll?: boolean;
     },
     force = true
   ) => {
@@ -342,6 +352,7 @@ export const api = {
     if (params.departureAt) query.set("departure_at", params.departureAt);
     if (params.maxDetourKm !== undefined) query.set("max_detour_km", String(params.maxDetourKm));
     if (params.acOnly) query.set("ac_only", "true");
+    if (params.showAll) query.set("show_all", "true");
     const qs = query.toString();
     return swrFetch<MatchCardOut[]>(
       `matches:${qs}`,
