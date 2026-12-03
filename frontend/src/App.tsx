@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api/client";
 import AdminDashboard from "./components/AdminDashboard";
 import AuthScreen from "./components/AuthScreen";
@@ -2747,10 +2747,14 @@ export default function App() {
     return ids;
   }, [optimisticRequestedIds, trips]);
 
-  const notify = (text: string) => {
+  const toastTimerRef = useRef<number | null>(null);
+  const notify = useCallback((text: string) => {
     setToast(text);
-    window.setTimeout(() => setToast(""), 3200);
-  };
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => setToast(""), 3200);
+  }, []);
 
   const refreshMatches = useCallback(
     async (
@@ -3469,7 +3473,7 @@ export default function App() {
 
   // Real-time background synchronization across driver & passenger views
   useEffect(() => {
-    if (!user || !backendConnected) return;
+    if (!user || !backendConnected || active === "admin") return;
 
     const syncLive = () => {
       if (typeof document !== "undefined" && document.visibilityState !== "visible") {
@@ -3521,6 +3525,7 @@ export default function App() {
   }, [
     user,
     backendConnected,
+    active,
     pickup,
     dropoff,
     searchDate,

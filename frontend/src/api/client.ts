@@ -285,30 +285,39 @@ export const api = {
       body: JSON.stringify({ amount_inr, reason }),
     }),
 
-  adminVerifyStudent: (userId: string, decision: "verified" | "rejected", reason?: string) =>
-    apiFetch<UserOut>(`/admin/users/${userId}/verify-student`, {
+  adminVerifyStudent: async (userId: string, decision: "verified" | "rejected", reason?: string) => {
+    const res = await apiFetch<UserOut>(`/admin/users/${userId}/verify-student`, {
       method: "POST",
       body: JSON.stringify({ decision, reason }),
-    }),
+    });
+    invalidateCacheTags(["me", `driver:${userId}`, "matches", "trips"]);
+    return res;
+  },
 
-  adminVerifyDriver: (userId: string, decision: "verified" | "rejected", reason?: string) =>
-    apiFetch<UserOut>(`/admin/users/${userId}/verify-driver`, {
+  adminVerifyDriver: async (userId: string, decision: "verified" | "rejected", reason?: string) => {
+    const res = await apiFetch<UserOut>(`/admin/users/${userId}/verify-driver`, {
       method: "POST",
       body: JSON.stringify({ decision, reason }),
-    }),
+    });
+    invalidateCacheTags(["me", `driver:${userId}`, "matches", "trips"]);
+    return res;
+  },
 
   adminGetUserFeedback: (userId: string) =>
     apiFetch<FeedbackOut[]>(`/admin/users/${userId}/feedback`),
 
-  adminModerateDriver: (
+  adminModerateDriver: async (
     userId: string,
     action: "suspend" | "ban" | "reinstate",
     reason?: string
-  ) =>
-    apiFetch<UserOut>(`/admin/users/${userId}/moderation`, {
+  ) => {
+    const res = await apiFetch<UserOut>(`/admin/users/${userId}/moderation`, {
       method: "POST",
       body: JSON.stringify({ action, reason }),
-    }),
+    });
+    invalidateCacheTags(["me", `driver:${userId}`, "matches", "trips"]);
+    return res;
+  },
 
   getHomeDashboard: (force = true) =>
     swrFetch<HomeDashboardOut>(

@@ -71,17 +71,17 @@ class UserOut(BaseModel):
 
     id: str
     firebase_uid: str | None = None
-    full_name: str
-    initials: str
+    full_name: str = "Campus Commuter"
+    initials: str = "CC"
     email: str | None = None
     phone: str | None = None
-    campus_name: str
-    home_area: str
-    is_verified: bool
-    auth_provider: str
-    avatar_tone: str
+    campus_name: str = "RBU Campus"
+    home_area: str = "Palampur"
+    is_verified: bool = True
+    auth_provider: str = "firebase"
+    avatar_tone: str = "green"
     profile_picture: str | None = None
-    shared_trips_count: int
+    shared_trips_count: int = 0
     department: str | None = None
     academic_year: str | None = None
     bio: str | None = None
