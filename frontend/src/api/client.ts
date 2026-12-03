@@ -328,6 +328,7 @@ export const api = {
       departureAt?: string;
       maxDetourKm?: number;
       acOnly?: boolean;
+      showAll?: boolean;
     },
     force = true
   ) => {
@@ -342,6 +343,7 @@ export const api = {
     if (params.departureAt) query.set("departure_at", params.departureAt);
     if (params.maxDetourKm !== undefined) query.set("max_detour_km", String(params.maxDetourKm));
     if (params.acOnly) query.set("ac_only", "true");
+    if (params.showAll) query.set("show_all", "true");
     const qs = query.toString();
     return swrFetch<MatchCardOut[]>(
       `matches:${qs}`,

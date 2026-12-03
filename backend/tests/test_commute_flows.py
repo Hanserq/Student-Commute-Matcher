@@ -295,3 +295,80 @@ async def test_complete_booking_acceptance_and_my_trips_workflow(client: AsyncCl
     assert any(t["id"] == trip_id and t["status"] == "completed" for t in ub_after_comp.json()["completed"])
     ua_after_comp = await client.get("/api/v1/trips/my", headers=user_a_headers)
     assert any(t["id"] == trip_id and t["status"] == "completed" for t in ua_after_comp.json()["completed"])
+
+
+@pytest.mark.asyncio
+async def test_intercity_chandigarh_to_palampur_area_and_show_all_search(client: AsyncClient) -> None:
+    drv_headers = {"Authorization": "Bearer dev:google:chd.driver@rbu.ac.in"}
+    pax_headers = {"Authorization": "Bearer dev:google:chd.passenger@rbu.ac.in"}
+
+    drv = await client.post("/api/v1/auth/session", headers=drv_headers, json={"full_name": "Karan Gill"})
+    assert drv.status_code == 200
+    drv_id = drv.json()["id"]
+    await client.post("/api/v1/auth/session", headers=pax_headers, json={"full_name": "Meera Joshi"})
+
+    await client.post(
+        f"/api/v1/admin/users/{drv_id}/verify-student",
+        headers=ADITYA_HEADERS,
+        json={"decision": "verified"},
+    )
+    await client.post(
+        f"/api/v1/admin/users/{drv_id}/verify-driver",
+        headers=ADITYA_HEADERS,
+        json={"decision": "verified"},
+    )
+    await client.post(
+        "/api/v1/wallet/topup",
+        headers=drv_headers,
+        json={"amount_inr": 300, "payment_method": "upi"},
+    )
+
+    departure = (datetime.now(UTC) + timedelta(days=1, hours=2)).isoformat()
+    trip_resp = await client.post(
+        "/api/v1/trips",
+        headers=drv_headers,
+        json={
+            "origin_name": "Chandigarh",
+            "origin_landmark": "Sector 17",
+            "origin_lat": 30.7333,
+            "origin_lng": 76.7794,
+            "destination_name": "Palampur",
+            "destination_gate": "Main Stand",
+            "dest_lat": 32.1109,
+            "dest_lng": 76.5363,
+            "departure_at": departure,
+            "vehicle_type": "car",
+            "total_seats": 3,
+            "max_detour_km": 2.0,
+            "pickup_flexibility_min": 15,
+            "has_ac": True,
+        },
+    )
+    assert trip_resp.status_code == 201
+    trip_id = trip_resp.json()["id"]
+
+    # Passenger searching from Mohali (near Chandigarh) to Palampur finds the ride
+    area_search = await client.get(
+        "/api/v1/matches/search",
+        params={
+            "origin": "Mohali",
+            "destination": "Palampur",
+            "origin_lat": 30.7046,
+            "origin_lng": 76.7179,
+            "dest_lat": 32.1109,
+            "dest_lng": 76.5363,
+            "max_detour_km": 5.0,
+        },
+        headers=pax_headers,
+    )
+    assert area_search.status_code == 200
+    assert any(m["trip_id"] == trip_id for m in area_search.json())
+
+    # Passenger browsing with show_all=true also sees the Chandigarh -> Palampur ride
+    browse_all = await client.get(
+        "/api/v1/matches/search",
+        params={"origin": "Palampur", "destination": "RBU Campus", "show_all": True},
+        headers=pax_headers,
+    )
+    assert browse_all.status_code == 200
+    assert any(m["trip_id"] == trip_id for m in browse_all.json())

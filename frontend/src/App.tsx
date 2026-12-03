@@ -941,6 +941,8 @@ function FindRide({
   setAcOnly,
   maxDetour,
   setMaxDetour,
+  showAllRides,
+  setShowAllRides,
   onSearch,
   onRequestRide,
   requestingTripId,
@@ -960,6 +962,8 @@ function FindRide({
   setAcOnly: (v: boolean) => void;
   maxDetour: number;
   setMaxDetour: (v: number) => void;
+  showAllRides: boolean;
+  setShowAllRides: (v: boolean) => void;
   onSearch: () => void;
   onRequestRide: (match: MatchCardOut) => void;
   requestingTripId: string | null;
@@ -972,7 +976,7 @@ function FindRide({
   const sortedMatches = useMemo(() => {
     return [...matches]
       .filter((m) => {
-        if (m.detour_km > maxDetour) return false;
+        if (!showAllRides && m.detour_km > maxDetour) return false;
         if (acOnly && !m.has_ac) return false;
         if (travelDate) {
           const d = new Date(m.departure_at);
@@ -988,7 +992,7 @@ function FindRide({
         }
         return b.match_score - a.match_score;
       });
-  }, [matches, maxDetour, acOnly, sortBy, travelDate]);
+  }, [matches, maxDetour, acOnly, sortBy, travelDate, showAllRides]);
 
   return (
     <main className="find-page">
@@ -1074,16 +1078,26 @@ function FindRide({
                     : "highest savings"}
               </p>
             </div>
-            <button
-              type="button"
-              className="filter-btn"
-              onClick={() => setShowFilters((s) => !s)}
-            >
-              Filters{" "}
-              <span>
-                {(acOnly ? 1 : 0) + (maxDetour < 5 ? 1 : 0) + (sortBy !== "score" ? 1 : 0)}
-              </span>
-            </button>
+            <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+              <button
+                type="button"
+                className="filter-btn"
+                onClick={() => setShowAllRides(!showAllRides)}
+                style={showAllRides ? { background: "var(--accent)", color: "#fff" } : undefined}
+              >
+                {showAllRides ? "Showing All Rides" : "Show All Rides"}
+              </button>
+              <button
+                type="button"
+                className="filter-btn"
+                onClick={() => setShowFilters((s) => !s)}
+              >
+                Filters{" "}
+                <span>
+                  {(acOnly ? 1 : 0) + (maxDetour < 5 ? 1 : 0) + (sortBy !== "score" ? 1 : 0)}
+                </span>
+              </button>
+            </div>
           </div>
 
           {showFilters && (
@@ -1129,20 +1143,26 @@ function FindRide({
           {sortedMatches.length === 0 ? (
             <div className="cx-empty-matches">
               <p>
-                No active rides matched those filters. Try increasing max detour
-                or clearing the AC filter.
+                No active rides matched this route or filter. Try expanding your search or browsing all available rides.
               </p>
-              <Button
-                variant="secondary"
-                onClick={() => {
-                  setMaxDetour(5.0);
-                  setAcOnly(false);
-                  setTravelDate("");
-                  setSortBy("score");
-                }}
-              >
-                Reset Filters
-              </Button>
+              <div style={{ display: "flex", gap: "10px", justifyContent: "center", flexWrap: "wrap" }}>
+                {!showAllRides && (
+                  <Button onClick={() => setShowAllRides(true)}>
+                    Show All Available Rides
+                  </Button>
+                )}
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setMaxDetour(5.0);
+                    setAcOnly(false);
+                    setTravelDate("");
+                    setSortBy("score");
+                  }}
+                >
+                  Reset Filters
+                </Button>
+              </div>
             </div>
           ) : (
             sortedMatches.map((match) => (
@@ -2598,6 +2618,7 @@ export default function App() {
   const [searchTime, setSearchTime] = useState("08:00");
   const [acOnly, setAcOnly] = useState(false);
   const [maxDetour, setMaxDetour] = useState(5.0);
+  const [showAllRides, setShowAllRides] = useState(false);
   const [searchLoading, setSearchLoading] = useState(false);
   const [requestingTripId, setRequestingTripId] = useState<string | null>(null);
   const [optimisticRequestedIds, setOptimisticRequestedIds] = useState<Set<string>>(
@@ -2630,7 +2651,8 @@ export default function App() {
       dateVal = searchDate,
       timeVal = searchTime,
       detourVal = maxDetour,
-      acVal = acOnly
+      acVal = acOnly,
+      allVal = showAllRides
     ) => {
       if (!backendConnected) {
         notify(`Updated matches for ${originLoc.name} → ${destLoc.name}`);
@@ -2651,6 +2673,7 @@ export default function App() {
           departureAt,
           maxDetourKm: detourVal,
           acOnly: acVal,
+          showAll: allVal,
         });
         setMatches(data);
       } catch (err) {
@@ -2659,7 +2682,7 @@ export default function App() {
         setSearchLoading(false);
       }
     },
-    [backendConnected, pickup, dropoff, searchDate, searchTime, maxDetour, acOnly]
+    [backendConnected, pickup, dropoff, searchDate, searchTime, maxDetour, acOnly, showAllRides]
   );
 
   const hydrateWorkspace = useCallback(
@@ -3247,7 +3270,7 @@ export default function App() {
   useEffect(() => {
     if (!user || !backendConnected) return;
     if (active === "find" || active === "home") {
-      void refreshMatches(pickup, dropoff, searchDate, searchTime, maxDetour, acOnly);
+      void refreshMatches(pickup, dropoff, searchDate, searchTime, maxDetour, acOnly, showAllRides);
     }
     if (active === "trips") {
       void api.getMyTrips(true).then(setTrips).catch(() => {});
@@ -3272,6 +3295,7 @@ export default function App() {
     searchTime,
     maxDetour,
     acOnly,
+    showAllRides,
     refreshMatches,
     pausedRideIds,
   ]);
@@ -3300,6 +3324,7 @@ export default function App() {
             : undefined,
           maxDetourKm: maxDetour,
           acOnly,
+          showAll: showAllRides,
         }),
       ]).then(([tripsRes, incRes, dashRes, matchesRes]) => {
         if (tripsRes.status === "fulfilled") setTrips(tripsRes.value);
@@ -3313,7 +3338,7 @@ export default function App() {
       });
     };
 
-    const intervalId = window.setInterval(syncLive, 6000);
+    const intervalId = window.setInterval(syncLive, 4000);
     const onVisibilityOrFocus = () => {
       if (document.visibilityState === "visible") {
         syncLive();
@@ -3335,6 +3360,7 @@ export default function App() {
     searchTime,
     maxDetour,
     acOnly,
+    showAllRides,
     pausedRideIds,
   ]);
 
@@ -3446,6 +3472,8 @@ export default function App() {
           setAcOnly={setAcOnly}
           maxDetour={maxDetour}
           setMaxDetour={setMaxDetour}
+          showAllRides={showAllRides}
+          setShowAllRides={setShowAllRides}
           onSearch={() => void refreshMatches()}
           onRequestRide={(m) => setBookingMatch(m)}
           requestingTripId={requestingTripId}

@@ -541,7 +541,7 @@ def _trip_to_timeline_item(
         vehicle_type=trip.get("vehicle_type", "car"),
         has_ac=bool(trip.get("has_ac", True)),
         is_paused=bool(trip.get("is_paused", False)),
-        fare_inr=Decimal(str(trip.get("fare_inr", "50.00"))),
+        fare_inr=Decimal(str(trip.get("fare_inr") or "50.00")),
         pricing_breakdown=(
             PricingBreakdownOut(**trip["pricing_breakdown"])
             if isinstance(trip.get("pricing_breakdown"), dict)
@@ -553,9 +553,9 @@ def _trip_to_timeline_item(
         request_status=user_request["status"] if user_request else None,
         pickup_name=user_request.get("pickup_name") if user_request else None,
         dropoff_name=user_request.get("dropoff_name") if user_request else None,
-        seats_requested=int(user_request.get("seats_requested", 1)) if user_request else 1,
+        seats_requested=int(user_request.get("seats_requested") or 1) if user_request else 1,
         total_fare_inr=(
-            Decimal(str(user_request.get("total_fare_inr", trip.get("fare_inr", "50.00"))))
+            Decimal(str(user_request.get("total_fare_inr") or trip.get("fare_inr") or "50.00"))
             if user_request
             else None
         ),
@@ -563,9 +563,9 @@ def _trip_to_timeline_item(
         match_score=user_request.get("match_score") if user_request else None,
         estimated_saving_inr=Decimal(
             str(
-                user_request.get("estimated_saving_inr")
-                if user_request
-                else trip.get("estimated_saving_inr", "42.00")
+                (user_request.get("estimated_saving_inr") if user_request else None)
+                or trip.get("estimated_saving_inr")
+                or "42.00"
             )
         ),
         estimated_co2_kg=float(trip.get("estimated_co2_kg", 2.4)),
@@ -748,9 +748,9 @@ async def list_incoming_requests(
                     detour_km=float(req.get("detour_km", 1.0)),
                     route_overlap_pct=int(req.get("route_overlap_pct", 90)),
                     match_score=int(req.get("match_score", 90)),
-                    seats_requested=int(req.get("seats_requested", 1)),
+                    seats_requested=int(req.get("seats_requested") or 1),
                     status=req["status"],
-                    estimated_saving_inr=Decimal(str(req.get("estimated_saving_inr", "42.00"))),
+                    estimated_saving_inr=Decimal(str(req.get("estimated_saving_inr") or "42.00")),
                     created_at=parse_dt(req["created_at"]),
                 )
             )

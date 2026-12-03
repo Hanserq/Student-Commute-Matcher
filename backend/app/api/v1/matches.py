@@ -35,6 +35,7 @@ async def search_commute_matches(
     max_detour_km: float = Query(default=5.0, ge=0.0, le=15.0),
     ac_only: bool = Query(default=False),
     vehicle_type: str | None = Query(default=None),
+    show_all: bool = Query(default=False),
     current_user: dict[str, Any] = Depends(get_current_user),
     store: StoreProtocol = Depends(get_store),
 ) -> Any:
@@ -59,6 +60,7 @@ async def search_commute_matches(
         max_detour_km=max_detour_km,
         ac_only=ac_only,
         vehicle_type=vehicle_type,
+        show_all=show_all,
     )
     return apply_http_cache(
         request,

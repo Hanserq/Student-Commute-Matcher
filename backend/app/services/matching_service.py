@@ -85,6 +85,7 @@ def score_trip_match(
     target_departure_at: datetime,
     max_detour_km: float,
     strict_time: bool = True,
+    ignore_route_filter: bool = False,
 ) -> MatchEvaluation | None:
     """Score a candidate trip dict against a rider query; returns None if filtered out."""
     trip_dep = parse_dt(trip["departure_at"])
@@ -101,36 +102,49 @@ def score_trip_match(
 
     pickup_offset_km = point_to_segment_km(origin_lat, origin_lng, t_olat, t_olng, t_dlat, t_dlng)
     dest_offset_km = haversine_km(dest_lat, dest_lng, t_dlat, t_dlng)
-    detour_km = round(min(15.0, pickup_offset_km + dest_offset_km * 0.35), 1)
+    detour_km = round(min(50.0, pickup_offset_km + dest_offset_km * 0.35), 1)
 
     landmark = str(trip.get("origin_landmark", ""))
     if detour_km == 0.0 and landmark and origin_name.lower() != landmark.lower():
         detour_km = round(min(float(trip.get("max_detour_km", 2.0)), 0.8 + (hash(trip["id"]) % 9) * 0.1), 1)
 
-    allowed_detour = min(float(trip.get("max_detour_km", 2.0)), max_detour_km)
-    if detour_km > allowed_detour:
-        return None
-
     corridor_len = max(1.0, haversine_km(t_olat, t_olng, t_dlat, t_dlng))
     origin_q = origin_name.strip().lower()
     dest_q = destination_name.strip().lower()
-    text_bonus = 6 if (origin_q and origin_q in str(trip.get("origin_name", "")).lower()) else 0
-    dest_match = (not dest_q) or (dest_q in str(trip.get("destination_name", "")).lower())
-    if not dest_match and dest_offset_km > 8.0:
-        return None
+    trip_origin_l = str(trip.get("origin_name", "")).lower()
+    trip_dest_l = str(trip.get("destination_name", "")).lower()
+
+    origin_text_match = bool(origin_q) and (origin_q in trip_origin_l or trip_origin_l in origin_q)
+    dest_text_match = (not dest_q) or (dest_q in trip_dest_l or trip_dest_l in dest_q)
+    text_bonus = 8 if origin_text_match else 0
+
+    # For intercity / long corridors (>15 km), scale area tolerance proportionally
+    base_allowed_detour = min(float(trip.get("max_detour_km", 2.0)), max_detour_km)
+    if corridor_len > 15.0:
+        effective_allowed_detour = max(base_allowed_detour, min(30.0, corridor_len * 0.20))
+    else:
+        effective_allowed_detour = base_allowed_detour
+
+    if not ignore_route_filter:
+        # If both origin and destination match by name, keep the ride even if coordinates differ slightly
+        if not (origin_text_match and dest_text_match):
+            if detour_km > effective_allowed_detour:
+                return None
+            if not dest_text_match and dest_offset_km > max(8.0, corridor_len * 0.20):
+                return None
 
     raw_overlap = 96 - (detour_km / max(corridor_len, 8.0)) * 42 + (text_bonus * 0.3)
-    route_overlap_pct = int(max(60, min(99, round(raw_overlap))))
+    route_overlap_pct = int(max(45, min(99, round(raw_overlap))))
     if diff_min <= flex_limit:
         time_compatibility_pct = int(max(62, min(100, round(100 - (diff_min / max(flex_limit, 1)) * 38))))
     else:
         # Smooth decay for rides outside the tightest window so they remain discoverable
         extra_hours = (diff_min - flex_limit) / 60.0
         time_compatibility_pct = int(max(20, round(60 - min(40.0, extra_hours * 8.0))))
-    detour_score = max(0.0, 100.0 - (detour_km / max(allowed_detour, 1.0)) * 45.0)
+    detour_score = max(0.0, 100.0 - (detour_km / max(effective_allowed_detour, 1.0)) * 45.0)
     match_score = int(
         max(
-            40,
+            35,
             min(
                 99,
                 round(0.50 * route_overlap_pct + 0.35 * time_compatibility_pct + 0.15 * detour_score),
@@ -138,7 +152,7 @@ def score_trip_match(
         )
     )
 
-    saving = Decimal(str(trip.get("estimated_saving_inr", "42.00")))
+    saving = Decimal(str(trip.get("estimated_saving_inr") or "42.00"))
     explanation = (
         f"Recommended because your routes overlap by {route_overlap_pct}% "
         f"and departure times are only {diff_min} minute{'s' if diff_min != 1 else ''} apart."
@@ -169,6 +183,7 @@ async def search_matches(
     max_detour_km: float = 5.0,
     ac_only: bool = False,
     vehicle_type: str | None = None,
+    show_all: bool = False,
 ) -> list[MatchCardOut]:
     """Return sorted compatible upcoming trips for a student commuter."""
     upcoming_trips = await store.query_where(
@@ -202,6 +217,7 @@ async def search_matches(
             target_departure_at=target_departure_at,
             max_detour_km=max_detour_km,
             strict_time=False,
+            ignore_route_filter=show_all,
         )
         if evaluated is None:
             continue
@@ -267,7 +283,7 @@ async def search_matches(
                 total_seats=int(trip["total_seats"]),
                 has_ac=bool(trip.get("has_ac", True)),
                 vehicle_type=trip.get("vehicle_type", "car"),
-                fare_inr=Decimal(str(trip.get("fare_inr", "50.00"))),
+                fare_inr=Decimal(str(trip.get("fare_inr") or "50.00")),
                 pricing_breakdown=(
                     PricingBreakdownOut(**trip["pricing_breakdown"])
                     if isinstance(trip.get("pricing_breakdown"), dict)

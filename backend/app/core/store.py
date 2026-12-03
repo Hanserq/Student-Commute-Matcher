@@ -284,9 +284,11 @@ class FirestoreStore:
         limit: int | None = None,
     ) -> list[dict[str, Any]]:
         def _run() -> list[dict[str, Any]]:
-            q: Any = self._client.collection(collection)
+            base_q: Any = self._client.collection(collection)
             for field, op, value in filters or []:
-                q = q.where(filter=FieldFilter(field, op, value))
+                base_q = base_q.where(filter=FieldFilter(field, op, value))
+
+            q: Any = base_q
             if order_by:
                 direction = (
                     firestore.Query.DESCENDING if descending else firestore.Query.ASCENDING
@@ -294,12 +296,27 @@ class FirestoreStore:
                 q = q.order_by(order_by, direction=direction)
             if limit is not None:
                 q = q.limit(limit)
-            items = []
-            for snap in q.stream():
-                data = snap.to_dict() or {}
-                data.setdefault("id", snap.id)
-                items.append(data)
-            return items
+
+            try:
+                items = []
+                for snap in q.stream():
+                    data = snap.to_dict() or {}
+                    data.setdefault("id", snap.id)
+                    items.append(data)
+                return items
+            except Exception as exc:
+                # Fallback when a composite index is not yet deployed in Firestore
+                if not order_by:
+                    raise exc
+                items = []
+                for snap in base_q.stream():
+                    data = snap.to_dict() or {}
+                    data.setdefault("id", snap.id)
+                    items.append(data)
+                items.sort(key=lambda d: str(d.get(order_by) or ""), reverse=descending)
+                if limit is not None:
+                    items = items[:limit]
+                return items
 
         return await asyncio.to_thread(_run)
 
